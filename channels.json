@@ -1,0 +1,18 @@
+{
+  "_comment": "泸州电视直播 —— 远程频道配置。改名/加频道/换源只改这个文件，App 下次启动自动生效，不用重打包。字段：name（必填，频道名）、url（必填，m3u8 直播地址）、tag（角标，可省）、desc（说明，可省）。最多 12 个频道，重复地址会被忽略。",
+  "updated": "2026-12-29",
+  "channels": [
+    {
+      "name": "新闻综合频道",
+      "url": "https://m3u8channel.luzhoubs.com/nmip-media/channellive/channel106011/playlist.m3u8",
+      "tag": "LZTV-1",
+      "desc": "泸州新闻综合 · 时政要闻"
+    },
+    {
+      "name": "科教生活频道",
+      "url": "https://m3u8channel.luzhoubs.com/nmip-media/channellive/channel103074/playlist.m3u8",
+      "tag": "LZTV-3",
+      "desc": "科教 / 生活 / 民生服务"
+    }
+  ]
+}

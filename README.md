@@ -20,6 +20,23 @@
 
 地址来源：CMS 栏目 `100347`（看电视）两条 live 内容 → `POST https://api.luzhoubs.com/cms/public/components` 的 `lives[0].m3u8_url`。
 
+### 换源不用重新打包
+
+频道列表同时存在两处：代码里的兜底（`Channel.defaultChannels()`）和仓库根目录的 [`channels.json`](channels.json)。App 启动时会从下面的地址拉一次配置，成功就用它覆盖内置列表，失败（离线、JSON 写错、地址变了）静默回落到内置列表，不影响播放：
+
+- `https://cdn.jsdelivr.net/gh/EA1973/luzhou-tv@main/channels.json`
+- `https://raw.githubusercontent.com/EA1973/luzhou-tv/main/channels.json`
+
+改 `channels.json` 后直接 commit/push 到 `main`，App 下次启动自动生效（CDN 有缓存，最多几分钟；App 每次请求都带时间戳绕过缓存）。格式：
+
+```json
+{ "channels": [
+  { "name": "频道名", "url": "https://.../playlist.m3u8", "tag": "LZTV-1", "desc": "一句说明" }
+] }
+```
+
+`name` 和 `url` 必填，`tag`/`desc` 可省；最多 12 个频道，重复地址自动忽略；也接受顶层直接是数组。当前正在播的频道如果还在新列表里就不会被打断，被删掉才切到第一个。验证是否生效：`adb logcat -s RemoteChannels`。
+
 ## 功能
 
 - 强制横屏 + 全屏沉浸（隐藏状态栏/导航栏），窗口常亮
@@ -30,6 +47,7 @@
 - 断流自动重连：最多 4 次、间隔 3 秒，可手动「重新连接」
 - 画面比例循环：适应 / 铺满(ZOOM) / 拉伸(FILL)
 - 键盘/遥控：← → 切频道，Menu 或 H 键收起侧栏
+- 频道列表可远程覆盖：启动时读仓库里的 `channels.json`，换源不用重新打包
 
 ## 工程结构
 
@@ -41,6 +59,7 @@ luzhou-tv/
 ├── gradlew / gradlew.bat   # Gradle Wrapper，无需本机预装 Gradle
 ├── build.ps1               # 一键打包脚本（路径自动探测，不写死盘符）
 ├── .github/workflows/android-ci.yml  # CI：每次提交自动编译校验
+├── channels.json           # 远程频道配置，换源/加频道改这里，不用重打包
 ├── keystore/luzhoutv.jks   # 自签名库（不入库，口令见 keystore.properties）
 ├── keystore.properties.template  # 签名配置模板，复制为 keystore.properties 后填口令
 ├── local.properties.template     # SDK 路径模板，复制为 local.properties 后改路径
@@ -48,7 +67,7 @@ luzhou-tv/
     ├── build.gradle        # compileSdk 35 / minSdk 24 / targetSdk 34
     └── src/main/
         ├── AndroidManifest.xml
-        ├── java/com/luzhoutv/player/{MainActivity,Channel}.java
+        ├── java/com/luzhoutv/player/{MainActivity,Channel,RemoteChannels}.java
         └── res/{layout,values,drawable,mipmap-*}
 ```
 
@@ -96,4 +115,4 @@ Copy-Item local.properties.template   local.properties       # 再把 sdk.dir �
 
 - 个人使用，非官方应用；节目版权归泸州融媒，请勿二次分发或商用。
 - 未接入 EPG 节目单、回看、投屏；如需可在此基础上扩展。
-- 修改 `Channel.defaultChannels()` 即可换源或增加频道；直播源若更换 channel ID 或加防盗链，需要重新抓包并改这里。
+- 频道列表优先用远程 `channels.json`，代码里的两条只是兜底；源站若更换 channel ID 或加防盗链，改 `channels.json` 即可，不用重新打包。

@@ -127,6 +127,63 @@ public class MainActivity extends Activity implements Player.Listener {
         startPlayback(true);
         // 启动时侧栏是展开的，同样按 10 秒自动收起
         schedulePanelAutoHide(PANEL_AUTO_HIDE_MS);
+        // 后台拉一次远程频道，成功则覆盖内置列表；失败静默忽略，先让内置源正常开播
+        loadRemoteChannelsAsync();
+    }
+
+    // ---------------------------------------------------------------- 远程频道
+
+    /** 远程频道只覆盖列表，不打断正在播的节目（除非当前频道被删掉了） */
+    private void loadRemoteChannelsAsync() {
+        Thread t = new Thread(() -> {
+            final Channel[] remote = RemoteChannels.fetch();
+            if (remote == null || remote.length == 0) {
+                return;
+            }
+            runOnUiThread(() -> applyRemoteChannels(remote));
+        }, "remote-channels");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void applyRemoteChannels(Channel[] remote) {
+        if (playerReleased || sameChannels(remote, channels)) {
+            return;
+        }
+        String playingUrl = channels[currentIndex].url;
+        channels = remote;
+
+        int idx = -1;
+        for (int i = 0; i < channels.length; i++) {
+            if (channels[i].url.equals(playingUrl)) {
+                idx = i;
+                break;
+            }
+        }
+        currentIndex = Math.max(idx, 0);
+
+        buildChannelButtons();
+        refreshCardState();
+
+        if (idx < 0) {
+            // 当前频道已不在新列表里，切到第一个
+            autoRetry = 0;
+            startPlayback(true);
+        } else {
+            setStatus(getString(R.string.status_live) + " · " + channels[currentIndex].name);
+        }
+    }
+
+    private boolean sameChannels(Channel[] a, Channel[] b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (!a[i].url.equals(b[i].url) || !a[i].name.equals(b[i].name)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- 频道列表
