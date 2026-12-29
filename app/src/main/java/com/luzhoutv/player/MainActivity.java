@@ -254,13 +254,14 @@ public class MainActivity extends Activity implements Player.Listener {
         playerView.setKeepContentOnPlayerReset(true);
         playerView.setShutterBackgroundColor(Color.BLACK);
 
-        playerView.setControllerVisibilityListener(visibility -> {
-            if (visibility == View.VISIBLE) {
-                scheduleControllerAutoHide(CONTROLLER_AUTO_HIDE_MS);
-            } else {
-                handler.removeCallbacks(controllerAutoHideRunnable);
-            }
-        });
+        playerView.setControllerVisibilityListener(
+                (PlayerView.ControllerVisibilityListener) visibility -> {
+                    if (visibility == View.VISIBLE) {
+                        scheduleControllerAutoHide(CONTROLLER_AUTO_HIDE_MS);
+                    } else {
+                        handler.removeCallbacks(controllerAutoHideRunnable);
+                    }
+                });
     }
 
     private void scheduleControllerAutoHide(long delayMs) {
