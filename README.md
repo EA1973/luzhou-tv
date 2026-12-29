@@ -1,5 +1,7 @@
 # 泸州电视直播（平板横屏版）
 
+[![Android CI](https://github.com/EA1973/luzhou-tv/actions/workflows/android-ci.yml/badge.svg)](https://github.com/EA1973/luzhou-tv/actions/workflows/android-ci.yml)
+
 个人自制的 Android 平板直播播放器，锁定横屏、左侧频道栏 + 右侧大画面，播放「酒城e通」首页→新闻→看电视 栏目对应的两路 HLS 直播。
 
 ## 下载安装
@@ -38,6 +40,7 @@ luzhou-tv/
 ├── gradle.properties
 ├── gradlew / gradlew.bat   # Gradle Wrapper，无需本机预装 Gradle
 ├── build.ps1               # 一键打包脚本（路径自动探测，不写死盘符）
+├── .github/workflows/android-ci.yml  # CI：每次提交自动编译校验
 ├── keystore/luzhoutv.jks   # 自签名库（不入库，口令见 keystore.properties）
 ├── keystore.properties.template  # 签名配置模板，复制为 keystore.properties 后填口令
 ├── local.properties.template     # SDK 路径模板，复制为 local.properties 后改路径
@@ -85,6 +88,9 @@ Copy-Item local.properties.template   local.properties       # 再把 sdk.dir �
 
 产物：`app/build/outputs/apk/release/app-release.apk`（已用 keystore 签名，v1+v2）。
 
+### 2. 持续集成
+
+`.github/workflows/android-ci.yml` 在每次 push 到 `main`、以及每个 PR 时，会在 GitHub 的 Ubuntu 机器上执行 `assembleDebug`：只需要 JDK 17 和仓库自带的 Wrapper，不需要签名库，用来拦住「提交后才发现编译不过」这类问题（例如之前 `setControllerVisibilityListener` 重载歧义）。CI 产物为未签名 debug 包，仅用于校验。
 
 ## 说明
 
