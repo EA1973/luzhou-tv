@@ -1,0 +1,440 @@
+package com.luzhoutv.player;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class MainActivity extends Activity implements Player.Listener {
+
+    private static final String UA =
+            "Mozilla/5.0 (Linux; Android 12; Tablet) AppleWebKit/537.36 (KHTML, like Gecko) "
+                    + "Chrome/120.0.0.0 Safari/537.36";
+
+    private static final int MAX_AUTO_RETRY = 4;
+    private static final long RETRY_DELAY_MS = 3000L;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final List<LinearLayout> channelCards = new ArrayList<>();
+
+    private Channel[] channels = Channel.defaultChannels();
+    private ExoPlayer player;
+    private PlayerView playerView;
+    private LinearLayout panel;
+    private View errorLayer;
+    private TextView errText;
+    private TextView statusView;
+    private Button btnAspect;
+    private Button btnShowPanel;
+
+    private int currentIndex = 0;
+    private int aspectIndex = 0;
+    private int autoRetry = 0;
+    private boolean playerReleased = false;
+
+    private final Runnable retryRunnable = new Runnable() {
+        @Override
+        public void run() {
+            startPlayback(false);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setContentView(R.layout.activity_main);
+
+        panel = findViewById(R.id.panel);
+        playerView = findViewById(R.id.playerView);
+        errorLayer = findViewById(R.id.errorLayer);
+        errText = findViewById(R.id.errText);
+        statusView = findViewById(R.id.status);
+        btnAspect = findViewById(R.id.btnAspect);
+        btnShowPanel = findViewById(R.id.btnShowPanel);
+
+        findViewById(R.id.btnRetry).setOnClickListener(v -> {
+            autoRetry = 0;
+            startPlayback(true);
+        });
+        btnAspect.setOnClickListener(v -> switchAspect());
+        findViewById(R.id.btnHidePanel).setOnClickListener(v -> setPanelVisible(false));
+        btnShowPanel.setOnClickListener(v -> setPanelVisible(true));
+
+        buildChannelButtons();
+        setupPlayer();
+        applyAspect();
+
+        startPlayback(true);
+    }
+
+    // ---------------------------------------------------------------- 频道列表
+
+    private void buildChannelButtons() {
+        LinearLayout list = findViewById(R.id.channelList);
+        list.removeAllViews();
+        channelCards.clear();
+
+        for (int i = 0; i < channels.length; i++) {
+            final int index = i;
+            Channel ch = channels[i];
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setBackgroundResource(R.drawable.btn_channel);
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(10);
+            card.setLayoutParams(lp);
+
+            LinearLayout titleRow = new LinearLayout(this);
+            titleRow.setOrientation(LinearLayout.HORIZONTAL);
+            titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView title = new TextView(this);
+            title.setText(ch.name);
+            title.setTextColor(Color.WHITE);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            titleRow.addView(title, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tag = new TextView(this);
+            tag.setText(ch.tag);
+            tag.setTextColor(Color.parseColor("#FFE53935"));
+            tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            tag.setTypeface(Typeface.MONOSPACE);
+            titleRow.addView(tag);
+
+            TextView desc = new TextView(this);
+            desc.setText(ch.desc);
+            desc.setTextColor(Color.parseColor("#FF8A90A0"));
+            desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            desc.setPadding(0, dp(5), 0, 0);
+
+            card.addView(titleRow);
+            card.addView(desc);
+            card.setOnClickListener(v -> selectChannel(index));
+
+            list.addView(card);
+            channelCards.add(card);
+        }
+    }
+
+    private void refreshCardState() {
+        for (int i = 0; i < channelCards.size(); i++) {
+            LinearLayout card = channelCards.get(i);
+            boolean active = i == currentIndex;
+            card.setSelected(active);
+            View titleRow = card.getChildAt(0);
+            if (titleRow instanceof LinearLayout) {
+                View nameView = ((LinearLayout) titleRow).getChildAt(0);
+                if (nameView instanceof TextView) {
+                    ((TextView) nameView).setTextColor(
+                            active ? Color.WHITE : Color.parseColor("#FFC9CDD8"));
+                }
+            }
+        }
+    }
+
+    private void selectChannel(int index) {
+        if (index < 0 || index >= channels.length) {
+            return;
+        }
+        currentIndex = index;
+        autoRetry = 0;
+        refreshCardState();
+        startPlayback(true);
+    }
+
+    // ---------------------------------------------------------------- 播放器
+
+    private void setupPlayer() {
+        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                .setUserAgent(UA)
+                .setConnectTimeoutMs(15000)
+                .setReadTimeoutMs(15000)
+                .setAllowCrossProtocolRedirects(true);
+
+        DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(this, httpFactory);
+
+        DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(1500, 20000, 600, 1200)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build();
+
+        player = new ExoPlayer.Builder(this)
+                .setLoadControl(loadControl)
+                .setSeekBackIncrementMs(10000)
+                .setSeekForwardIncrementMs(10000)
+                .build();
+
+        player.addListener(this);
+        player.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(), true);
+        player.setHandleAudioBecomingNoisy(true);
+
+        playerView.setPlayer(player);
+        playerView.setUseController(true);
+        playerView.setControllerShowTimeoutMs(3000);
+        playerView.setControllerHideOnTouch(true);
+        playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
+        playerView.setKeepContentOnPlayerReset(true);
+        playerView.setShutterBackgroundColor(Color.BLACK);
+    }
+
+    private void startPlayback(boolean resetRetry) {
+        if (player == null || playerReleased) {
+            return;
+        }
+        handler.removeCallbacks(retryRunnable);
+        if (resetRetry) {
+            autoRetry = 0;
+        }
+
+        Channel ch = channels[currentIndex];
+        errorLayer.setVisibility(View.GONE);
+        setStatus(getString(R.string.status_connecting) + " · " + ch.name);
+
+        MediaItem item = new MediaItem.Builder()
+                .setUri(ch.url)
+                .setMediaMetadata(new MediaMetadata.Builder()
+                        .setTitle(ch.name)
+                        .setArtist("泸州融媒直播")
+                        .build())
+                // 该直播源窗口较短（约 5 个分片），把起播点贴近直播边缘避免缓冲过深导致追不上
+                .setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                        .setTargetOffsetMs(6000)
+                        .setMinPlaybackSpeed(0.95f)
+                        .setMaxPlaybackSpeed(1.05f)
+                        .build())
+                .build();
+
+        DataSource.Factory dsFactory = new DefaultDataSource.Factory(this,
+                new DefaultHttpDataSource.Factory().setUserAgent(UA)
+                        .setConnectTimeoutMs(15000).setReadTimeoutMs(15000)
+                        .setAllowCrossProtocolRedirects(true));
+
+        try {
+            player.setMediaSource(new HlsMediaSource.Factory(dsFactory).createMediaSource(item));
+            player.prepare();
+            player.setPlayWhenReady(true);
+            playerView.showController();
+        } catch (Throwable t) {
+            showError("初始化播放失败：" + t.getMessage());
+        }
+    }
+
+    private void scheduleRetry(String reason) {
+        if (autoRetry >= MAX_AUTO_RETRY) {
+            showError(reason + "\n已自动重试 " + MAX_AUTO_RETRY + " 次，请检查网络后点“重新连接”。");
+            return;
+        }
+        autoRetry++;
+        showError(reason + "\n" + (RETRY_DELAY_MS / 1000) + " 秒后自动重连（第 "
+                + autoRetry + "/" + MAX_AUTO_RETRY + " 次）…");
+        handler.removeCallbacks(retryRunnable);
+        handler.postDelayed(retryRunnable, RETRY_DELAY_MS);
+    }
+
+    private void showError(String message) {
+        errText.setText(message);
+        errorLayer.setVisibility(View.VISIBLE);
+        setStatus(getString(R.string.err_title));
+    }
+
+    private void setStatus(String text) {
+        statusView.setText(text);
+    }
+
+    private void switchAspect() {
+        aspectIndex = (aspectIndex + 1) % 3;
+        applyAspect();
+    }
+
+    private void applyAspect() {
+        if (aspectIndex == 0) {
+            playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+            btnAspect.setText(R.string.aspect_fit);
+        } else if (aspectIndex == 1) {
+            playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
+            btnAspect.setText(R.string.aspect_zoom);
+        } else {
+            playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FILL);
+            btnAspect.setText(R.string.aspect_fill);
+        }
+    }
+
+    private void setPanelVisible(boolean visible) {
+        panel.setVisibility(visible ? View.VISIBLE : View.GONE);
+        btnShowPanel.setVisibility(visible ? View.GONE : View.VISIBLE);
+    }
+
+    // ---------------------------------------------------------------- Player.Listener
+
+    @Override
+    public void onPlaybackStateChanged(int state) {
+        switch (state) {
+            case Player.STATE_BUFFERING:
+                setStatus(getString(R.string.status_buffering) + " · " + channels[currentIndex].name);
+                break;
+            case Player.STATE_READY:
+                errorLayer.setVisibility(View.GONE);
+                autoRetry = 0;
+                setStatus(getString(R.string.status_live) + " · " + channels[currentIndex].name);
+                break;
+            case Player.STATE_ENDED:
+                scheduleRetry("直播流已结束。");
+                break;
+            default:
+                break;
+        }
+    }
+
+    @Override
+    public void onPlayerError(PlaybackException error) {
+        String reason;
+        switch (error.errorCode) {
+            case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED:
+            case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT:
+                reason = "网络连接失败，无法连到直播服务器。";
+                break;
+            case PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS:
+                reason = "服务器返回异常状态码，直播源可能暂时不可用。";
+                break;
+            case PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED:
+            case PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED:
+                reason = "直播流解析失败（m3u8 格式异常）。";
+                break;
+            default:
+                reason = "播放出错：" + error.getErrorCodeName();
+                break;
+        }
+        scheduleRetry(reason);
+    }
+
+    // ---------------------------------------------------------------- 系统交互
+
+    @SuppressLint("NewApi")
+    private void enterImmersive() {
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.systemBars());
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            decor.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            enterImmersive();
+        }
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            selectChannel((currentIndex - 1 + channels.length) % channels.length);
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            selectChannel((currentIndex + 1) % channels.length);
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_H) {
+            setPanelVisible(panel.getVisibility() != View.VISIBLE);
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (player != null) {
+            player.setPlayWhenReady(true);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        handler.removeCallbacks(retryRunnable);
+        if (player != null) {
+            player.setPlayWhenReady(false);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacksAndMessages(null);
+        playerReleased = true;
+        if (player != null) {
+            player.removeListener(this);
+            player.release();
+            player = null;
+        }
+        playerView.setPlayer(null);
+    }
+
+    private int dp(int value) {
+        float density = getResources().getDisplayMetrics().density;
+        return Math.round(value * density);
+    }
+}

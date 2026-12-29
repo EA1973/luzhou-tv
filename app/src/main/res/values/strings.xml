@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">泸州电视直播</string>
+    <string name="subtitle">平板横屏 · 双频道直播</string>
+    <string name="channel_title">频道</string>
+    <string name="hint_text">左右方向键切换频道 · 返回键退出</string>
+    <string name="btn_aspect">画面比例</string>
+    <string name="btn_hide">隐藏侧栏</string>
+    <string name="btn_show">频道</string>
+    <string name="btn_retry">重新连接</string>
+    <string name="err_title">播放中断</string>
+    <string name="status_connecting">正在连接</string>
+    <string name="status_buffering">缓冲中</string>
+    <string name="status_live">直播中</string>
+    <string name="disclaimer">个人自制播放器 · 非官方应用</string>
+    <string name="aspect_fit">画面：适应</string>
+    <string name="aspect_zoom">画面：铺满</string>
+    <string name="aspect_fill">画面：拉伸</string>
+</resources>

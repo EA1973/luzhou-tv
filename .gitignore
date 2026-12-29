@@ -1,0 +1,16 @@
+# 构建产物
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+
+# 本地环境
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# 签名材料（只保留在本机）
+keystore/
+keystore.properties
