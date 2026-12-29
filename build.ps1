@@ -64,6 +64,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $proj 'keystore.properties'))) {
 
 # ---------- 构建 ----------
 Write-Host "工程目录 : $proj"
+if (-not $env:GRADLE_USER_HOME) {
+    $gradleHome = First-ExistingPath @('D:\devtools\gradle-home')
+    if ($gradleHome) { $env:GRADLE_USER_HOME = $gradleHome }
+}
+if ($env:GRADLE_USER_HOME) { Write-Host "Gradle缓存: $env:GRADLE_USER_HOME" }
 & $gradlew -p $proj clean assembleRelease --no-daemon
 if ($LASTEXITCODE -ne 0) { throw "构建失败，退出码 $LASTEXITCODE" }
 
