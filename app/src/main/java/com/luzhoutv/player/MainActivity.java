@@ -54,6 +54,8 @@ public class MainActivity extends Activity implements Player.Listener {
     private static final long PANEL_AUTO_HIDE_MS = 10000L;
     /** 侧栏内有操作时，再延长的时间 */
     private static final long PANEL_IDLE_EXTEND_MS = 5000L;
+    /** 播放控制器（进度条/暂停键）自动隐藏时间 */
+    private static final long CONTROLLER_AUTO_HIDE_MS = 4000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<LinearLayout> channelCards = new ArrayList<>();
@@ -84,6 +86,15 @@ public class MainActivity extends Activity implements Player.Listener {
         @Override
         public void run() {
             hidePanel(true);
+        }
+    };
+
+    private final Runnable controllerAutoHideRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (playerView != null) {
+                playerView.hideController();
+            }
         }
     };
 
@@ -233,11 +244,28 @@ public class MainActivity extends Activity implements Player.Listener {
 
         playerView.setPlayer(player);
         playerView.setUseController(true);
-        playerView.setControllerShowTimeoutMs(3000);
+        // 关闭 media3 自带的自动隐藏（直播场景下它常因 isPlaying 判断而不生效），改用下面的定时器
+        playerView.setControllerShowTimeoutMs(0);
         playerView.setControllerHideOnTouch(true);
+        // 单一直播源，上一集/下一集按钮没有意义，去掉免得误触
+        playerView.setShowPreviousButton(false);
+        playerView.setShowNextButton(false);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
         playerView.setKeepContentOnPlayerReset(true);
         playerView.setShutterBackgroundColor(Color.BLACK);
+
+        playerView.setControllerVisibilityListener(visibility -> {
+            if (visibility == View.VISIBLE) {
+                scheduleControllerAutoHide(CONTROLLER_AUTO_HIDE_MS);
+            } else {
+                handler.removeCallbacks(controllerAutoHideRunnable);
+            }
+        });
+    }
+
+    private void scheduleControllerAutoHide(long delayMs) {
+        handler.removeCallbacks(controllerAutoHideRunnable);
+        handler.postDelayed(controllerAutoHideRunnable, delayMs);
     }
 
     private void startPlayback(boolean resetRetry) {
@@ -386,6 +414,11 @@ public class MainActivity extends Activity implements Player.Listener {
                 && ev.getX() <= panel.getRight()) {
             extendPanelAutoHide();
         }
+        if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE)
+                && playerView != null && playerView.isControllerFullyVisible()) {
+            // 正在操作播放控制器时（点进度条、暂停键）不要中途消失
+            scheduleControllerAutoHide(CONTROLLER_AUTO_HIDE_MS);
+        }
         return super.dispatchTouchEvent(ev);
     }
 
@@ -500,6 +533,7 @@ public class MainActivity extends Activity implements Player.Listener {
         super.onStop();
         handler.removeCallbacks(retryRunnable);
         handler.removeCallbacks(panelAutoHideRunnable);
+        handler.removeCallbacks(controllerAutoHideRunnable);
         if (player != null) {
             player.setPlayWhenReady(false);
         }
