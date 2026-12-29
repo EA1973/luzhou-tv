@@ -70,6 +70,10 @@ public class MainActivity extends Activity implements Player.Listener {
     private Button btnAspect;
     private Button btnShowPanel;
 
+    /** 画面比例的偏好键：记住上次选的适应/铺满/拉伸，重开 App 不重置 */
+    private static final String PREF = "luzhoutv";
+    private static final String KEY_ASPECT = "aspect_index";
+
     private int currentIndex = 0;
     private int aspectIndex = 0;
     private int autoRetry = 0;
@@ -122,6 +126,12 @@ public class MainActivity extends Activity implements Player.Listener {
 
         buildChannelButtons();
         setupPlayer();
+
+        // 恢复上次选的画面比例，避免每次打开都回到「适应」
+        aspectIndex = getSharedPreferences(PREF, MODE_PRIVATE).getInt(KEY_ASPECT, 0);
+        if (aspectIndex < 0 || aspectIndex > 2) {
+            aspectIndex = 0;
+        }
         applyAspect();
 
         startPlayback(true);
@@ -393,6 +403,8 @@ public class MainActivity extends Activity implements Player.Listener {
     private void switchAspect() {
         aspectIndex = (aspectIndex + 1) % 3;
         applyAspect();
+        // 记住这次的选择，下次打开直接沿用它
+        getSharedPreferences(PREF, MODE_PRIVATE).edit().putInt(KEY_ASPECT, aspectIndex).apply();
     }
 
     private void applyAspect() {
