@@ -36,6 +36,8 @@ luzhou-tv/
 ├── build.gradle            # AGP 8.7.3，仓库走阿里云镜像
 ├── settings.gradle
 ├── gradle.properties
+├── gradlew / gradlew.bat   # Gradle Wrapper，无需本机预装 Gradle
+├── build.ps1               # 一键打包脚本（路径自动探测，不写死盘符）
 ├── keystore/luzhoutv.jks   # 自签名库（不入库，口令见 keystore.properties）
 ├── keystore.properties.template  # 签名配置模板，复制为 keystore.properties 后填口令
 ├── local.properties.template     # SDK 路径模板，复制为 local.properties 后改路径
@@ -64,20 +66,28 @@ Copy-Item local.properties.template   local.properties       # 再把 sdk.dir �
 
 ### 1. 打包
 
-依赖本机工具链：JDK 17 `D:\devtools\jdk17`、Android SDK `D:\devtools\android-sdk`、Gradle 8.9 `D:\devtools\gradle`。
+环境要求：JDK 17 + Android SDK（platform 35、build-tools 35.0.0）。Gradle 由仓库自带的 Wrapper 提供，**不需要预装**。
+
+一条命令即可（脚本会自动识别 `JAVA_HOME`、`ANDROID_HOME`、`local.properties`，并优先使用 `gradlew`）：
 
 ```powershell
-$env:JAVA_HOME='D:\devtools\jdk17'
-$env:ANDROID_HOME='D:\devtools\android-sdk'
-$env:ANDROID_SDK_ROOT='D:\devtools\android-sdk'
-$env:GRADLE_USER_HOME='D:\devtools\gradle-home'
-& 'D:\devtools\gradle\bin\gradle.bat' -p . assembleRelease --no-daemon
+.\build.ps1
+```
+
+也可以手动执行：
+
+```powershell
+# Windows
+.\gradlew.bat assembleRelease
+# macOS / Linux
+./gradlew assembleRelease
 ```
 
 产物：`app/build/outputs/apk/release/app-release.apk`（已用 keystore 签名，v1+v2）。
+
 
 ## 说明
 
 - 个人使用，非官方应用；节目版权归泸州融媒，请勿二次分发或商用。
 - 未接入 EPG 节目单、回看、投屏；如需可在此基础上扩展。
-- 修改 `Channel.defaultChannels()` 即可换源或增加频道。
+- 修改 `Channel.defaultChannels()` 即可换源或增加频道；直播源若更换 channel ID 或加防盗链，需要重新抓包并改这里。
