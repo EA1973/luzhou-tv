@@ -1,0 +1,15 @@
+# ============================================================
+# Android SDK 路径模板
+# 用法：复制本文件为 local.properties（与 settings.gradle 同级），
+#      把路径改成自己机器上的 SDK 目录。local.properties 已被
+#      .gitignore 排除，不会进入版本库。
+# 提示：也可以不建此文件，改为设置环境变量 ANDROID_HOME /
+#      ANDROID_SDK_ROOT，Gradle 同样能识别。
+# ============================================================
+
+# Windows 写法：冒号和反斜杠需要转义为 \: 和 \\
+# 例：SDK 在 D:\devtools\android-sdk
+sdk.dir=D\:\\devtools\\android-sdk
+
+# macOS / Linux 写法（取消下一行注释并按需修改）：
+# sdk.dir=/Users/你的用户名/Library/Android/sdk

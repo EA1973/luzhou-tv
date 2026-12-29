@@ -27,7 +27,9 @@ luzhou-tv/
 ├── build.gradle            # AGP 8.7.3，仓库走阿里云镜像
 ├── settings.gradle
 ├── gradle.properties
-├── keystore/luzhoutv.jks   # 自签名（storePass/keyPass: REDACTED, alias: luzhoutv）
+├── keystore/luzhoutv.jks   # 自签名库（不入库，口令见 keystore.properties）
+├── keystore.properties.template  # 签名配置模板，复制为 keystore.properties 后填口令
+├── local.properties.template     # SDK 路径模板，复制为 local.properties 后改路径
 └── app/
     ├── build.gradle        # compileSdk 35 / minSdk 24 / targetSdk 34
     └── src/main/
@@ -37,6 +39,21 @@ luzhou-tv/
 ```
 
 ## 构建
+
+### 0. 先在本地补两份配置（不入库）
+
+签名口令和 SDK 路径属于本机私密信息，仓库里只提供 `.template` 模板，克隆后需自己生成：
+
+```powershell
+Copy-Item keystore.properties.template keystore.properties   # 再把口令改成本机的
+Copy-Item local.properties.template   local.properties       # 再把 sdk.dir 改成本机 SDK 路径
+```
+
+- `keystore.properties`：`storeFile / storePassword / keyAlias / keyPassword`，缺失时 Gradle 会跳过签名，打出来的 `app-release.apk` 是未签名包。
+- `local.properties`：只写 `sdk.dir`；也可以不建此文件，改用环境变量 `ANDROID_HOME` / `ANDROID_SDK_ROOT`。
+- 签名库 `keystore/luzhoutv.jks` 同样不入库，需要单独备份；**换签名库会导致已装应用无法覆盖升级**。
+
+### 1. 打包
 
 依赖本机工具链：JDK 17 `D:\devtools\jdk17`、Android SDK `D:\devtools\android-sdk`、Gradle 8.9 `D:\devtools\gradle`。
 
