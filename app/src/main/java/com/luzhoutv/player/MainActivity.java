@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -49,6 +50,11 @@ public class MainActivity extends Activity implements Player.Listener {
     private static final int MAX_AUTO_RETRY = 4;
     private static final long RETRY_DELAY_MS = 3000L;
 
+    /** 侧栏打开后自动消失的等待时间 */
+    private static final long PANEL_AUTO_HIDE_MS = 10000L;
+    /** 侧栏内有操作时，再延长的时间 */
+    private static final long PANEL_IDLE_EXTEND_MS = 5000L;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<LinearLayout> channelCards = new ArrayList<>();
 
@@ -71,6 +77,13 @@ public class MainActivity extends Activity implements Player.Listener {
         @Override
         public void run() {
             startPlayback(false);
+        }
+    };
+
+    private final Runnable panelAutoHideRunnable = new Runnable() {
+        @Override
+        public void run() {
+            hidePanel(true);
         }
     };
 
@@ -101,6 +114,8 @@ public class MainActivity extends Activity implements Player.Listener {
         applyAspect();
 
         startPlayback(true);
+        // 启动时侧栏是展开的，同样按 10 秒自动收起
+        schedulePanelAutoHide(PANEL_AUTO_HIDE_MS);
     }
 
     // ---------------------------------------------------------------- 频道列表
@@ -307,9 +322,71 @@ public class MainActivity extends Activity implements Player.Listener {
         }
     }
 
+    // ---------------------------------------------------------------- 侧栏显隐 / 自动收起
+
     private void setPanelVisible(boolean visible) {
-        panel.setVisibility(visible ? View.VISIBLE : View.GONE);
-        btnShowPanel.setVisibility(visible ? View.GONE : View.VISIBLE);
+        if (visible) {
+            showPanel();
+        } else {
+            hidePanel(false);
+        }
+    }
+
+    private void showPanel() {
+        handler.removeCallbacks(panelAutoHideRunnable);
+        panel.animate().cancel();
+        if (panel.getVisibility() != View.VISIBLE) {
+            panel.setAlpha(0f);
+            panel.setTranslationX(-dp(24));
+            panel.setVisibility(View.VISIBLE);
+        }
+        panel.animate().alpha(1f).translationX(0f).setDuration(140).start();
+        btnShowPanel.setVisibility(View.GONE);
+        // 展开后默认 10 秒自动收起
+        schedulePanelAutoHide(PANEL_AUTO_HIDE_MS);
+    }
+
+    private void schedulePanelAutoHide(long delayMs) {
+        handler.removeCallbacks(panelAutoHideRunnable);
+        if (panel.getVisibility() == View.VISIBLE) {
+            handler.postDelayed(panelAutoHideRunnable, delayMs);
+        }
+    }
+
+    /** 侧栏上有任何操作（点击、滑动、按键）时调用：把自动收起时间再往后延 5 秒 */
+    private void extendPanelAutoHide() {
+        schedulePanelAutoHide(PANEL_IDLE_EXTEND_MS);
+    }
+
+    private void hidePanel(boolean auto) {
+        handler.removeCallbacks(panelAutoHideRunnable);
+        if (panel.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        panel.animate().cancel();
+        panel.animate()
+                .alpha(0f)
+                .translationX(auto ? -dp(24) : 0f)
+                .setDuration(auto ? 180 : 0)
+                .withEndAction(() -> {
+                    panel.setVisibility(View.GONE);
+                    panel.setAlpha(1f);
+                    panel.setTranslationX(0f);
+                    btnShowPanel.setVisibility(View.VISIBLE);
+                })
+                .start();
+    }
+
+    /** 触摸落在侧栏范围内即视为“有操作”，避免看视频时误续期 */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE)
+                && panel.getVisibility() == View.VISIBLE
+                && ev.getX() <= panel.getRight()) {
+            extendPanelAutoHide();
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     // ---------------------------------------------------------------- Player.Listener
@@ -388,6 +465,9 @@ public class MainActivity extends Activity implements Player.Listener {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (panel.getVisibility() == View.VISIBLE) {
+            extendPanelAutoHide();
+        }
         if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
             selectChannel((currentIndex - 1 + channels.length) % channels.length);
             return true;
@@ -409,12 +489,17 @@ public class MainActivity extends Activity implements Player.Listener {
         if (player != null) {
             player.setPlayWhenReady(true);
         }
+        // 从后台回到前台时，若侧栏还开着则重新计时
+        if (panel != null && panel.getVisibility() == View.VISIBLE) {
+            schedulePanelAutoHide(PANEL_AUTO_HIDE_MS);
+        }
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         handler.removeCallbacks(retryRunnable);
+        handler.removeCallbacks(panelAutoHideRunnable);
         if (player != null) {
             player.setPlayWhenReady(false);
         }
